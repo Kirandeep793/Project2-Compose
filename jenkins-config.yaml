@@ -1,0 +1,26 @@
+
+# Jenkins Configuration (JCasC)
+# Author: Kirandeep
+# This config disables anonymous access, creates admin/dev users from environment, and enables Blue Ocean UI.
+
+jenkins:
+  securityRealm:
+    local:
+      allowsSignup: false  # Prevents new user signups for security
+      users:
+        - id: ${JENKINS_ADMIN_USER}  # Admin user from .env
+          password: ${JENKINS_ADMIN_PASS}
+          name: "Jenkins Admin"
+        - id: ${JENKINS_DEV_USER}    # Developer user from .env
+          password: ${JENKINS_DEV_PASS}
+          name: "Kirandeep"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false  # No anonymous read access
+  disableRememberMe: false
+  remotingSecurity:
+    enabled: true
+
+unclassified:
+  location:
+    url: http://localhost:8080/

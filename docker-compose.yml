@@ -1,0 +1,68 @@
+
+# Docker Compose for Jenkins CI/CD with Docker-in-Docker
+# Author: Kirandeep
+# This file sets up a secure Jenkins environment with DinD for building and scanning Docker images.
+version: '3.8'
+
+
+# Isolated network for Jenkins and DinD
+networks:
+  ci-net:
+    driver: bridge
+
+
+# Persistent volumes for Jenkins data and Docker certificates
+volumes:
+  jenkins_data:
+  dind_certs_ca:
+  dind_certs_client:
+
+
+services:
+  # Docker-in-Docker: provides a Docker daemon for Jenkins to build and scan images securely
+  dind:
+    image: docker:24-dind
+    container_name: ci-dind
+    privileged: true  # Required for DinD to function
+    networks:
+      ci-net:
+        aliases:
+          - docker  # Alias must match cert hostname for TLS
+    environment:
+      DOCKER_TLS_CERTDIR: /certs  # Enable TLS for Docker daemon
+    volumes:
+      - jenkins_data:/var/jenkins_home  # Share Jenkins home for build caching
+      - dind_certs_ca:/certs/ca
+      - dind_certs_client:/certs/client
+    ports:
+      - "2376:2376"  # Expose Docker daemon for Jenkins
+    command: --storage-driver overlay2  # Use overlay2 for better performance
+
+  # Jenkins server: main CI/CD orchestrator
+  jenkins:
+    build:
+      context: .  # Build context is project root
+      dockerfile: Dockerfile.ci  # Custom Dockerfile with plugins/tools
+    container_name: ci-jenkins
+    restart: on-failure
+    networks:
+      - ci-net
+    env_file:
+      - .env  # Load credentials and config from .env
+    environment:
+      DOCKER_HOST: tcp://docker:2376  # Connect to DinD via TLS
+      DOCKER_CERT_PATH: /certs/client
+      DOCKER_TLS_VERIFY: 1
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER}  # Admin user for Jenkins
+      JENKINS_ADMIN_PASS: ${JENKINS_ADMIN_PASS}
+      JENKINS_DEV_USER: ${JENKINS_DEV_USER}      # Developer user for Jenkins
+      JENKINS_DEV_PASS: ${JENKINS_DEV_PASS}
+    ports:
+      - "8080:8080"    # Jenkins web UI
+      - "50000:50000"  # Jenkins agent port
+    volumes:
+      - jenkins_data:/var/jenkins_home  # Persist Jenkins data
+      - dind_certs_client:/certs/client:ro  # Mount Docker client certs
+      - ./jenkins-config.yaml:/var/jenkins_home/jenkins-config.yaml:ro  # JCasC config
+    depends_on:
+      - dind  # Ensure DinD is ready before Jenkins starts
